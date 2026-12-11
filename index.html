@@ -99,6 +99,18 @@ svg text{fill:var(--mute);font-size:11px}
 .stage.cov{grid-template-rows:46px 1fr 40px}.covph{border-radius:0;border:0}.stage.cov .ph img{object-fit:cover}.sf{justify-content:center}.sf .stt span{display:block;text-align:center;font-weight:700;font-size:18px}
 .dgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:minmax(0,1fr) minmax(0,1fr) minmax(0,2.3fr);gap:8px;min-height:0}
 .dgrid>*{min-height:0;overflow:hidden}.cell{display:flex}.cell>.gc{width:100%}
+.gh{position:relative;z-index:6;touch-action:none}.gh::after{content:"";position:absolute;border-radius:3px;background:#2f8cf0;opacity:0;transition:opacity .15s}
+.gh:hover::after,.gh.drag::after{opacity:.85}
+.gh-v{cursor:col-resize}.gh-v::after{left:2px;right:2px;top:0;bottom:0}
+.gh-h{cursor:row-resize;position:absolute;left:0;right:0;height:8px}.gh-h::after{left:0;right:0;top:2px;bottom:2px}
+.gh-a{position:absolute}
+.dgrid>.b3{overflow:visible}
+.gh{position:relative;z-index:6;touch-action:none}.gh::after{content:"";position:absolute;border-radius:3px;background:#2f8cf0;opacity:0;transition:opacity .15s}
+.gh:hover::after,.gh.drag::after{opacity:.85}
+.gh-v{cursor:col-resize}.gh-v::after{left:2px;right:2px;top:0;bottom:0}
+.gh-h{cursor:row-resize;position:absolute;left:0;right:0;height:8px}.gh-h::after{left:0;right:0;top:2px;bottom:2px}
+.gh-a{position:absolute}
+.dgrid>.b3{overflow:visible}
 .dpics{flex:1;min-height:0;display:grid;gap:6px;padding:6px;grid-auto-rows:minmax(0,1fr)}.dpics .ph{min-height:0}
 .sbody{display:grid;grid-template-columns:780px 1fr;gap:8px;min-height:0}
 .sl{display:grid;grid-template-rows:380px 1fr;gap:8px;min-height:0}
@@ -624,6 +636,22 @@ async function setPhoto(pg,i,file){if(!file||!/^image\//.test(file.type)){alert(
 async function fillPhotos(){for(const P of S.pages){const n=P.type==='cover'?1:P.nPhotos;for(let i=0;i<n;i++){const u=await idbGet(phKey(P.id,i));showPhoto(P.id,i,u);}}}
 function fitStage(){const w=document.querySelector('.pgw.cur .opw'),st=w&&w.querySelector('.stage');if(!w||!st)return;const k=Math.min(1.6,w.clientWidth/1600);st.style.transform=`scale(${k})`;w.style.height=(900*k)+'px';}
 window.addEventListener('resize',fitStage);
+/* ----- arrastar divisórias do Onepage ----- */
+document.addEventListener('pointerdown',e=>{
+  const h=e.target.closest&&e.target.closest('.gh');if(!h||e.button>0)return;e.preventDefault();
+  const P=CP(),L=P.lay=P.lay||{},st=h.closest('.stage'),k=(st.getBoundingClientRect().width/st.offsetWidth)||1,kind=h.dataset.gh;
+  const cl=(v,a,b)=>Math.max(a,Math.min(b,v));h.classList.add('drag');
+  const mv=ev=>{
+    if(kind==='dpc'){const c=h.parentElement,r=c.getBoundingClientRect();L.pc=+cl(((ev.clientX-r.left)/k-4)/(c.offsetWidth-8),.2,.8).toFixed(3);c.style.gridTemplateColumns=`minmax(0,${L.pc}fr) 8px minmax(0,${1-L.pc}fr)`;}
+    else if(kind==='dbh'){const g=h.closest('.dgrid'),r=g.getBoundingClientRect(),H=g.offsetHeight;const bot=cl((r.bottom-ev.clientY)/k-4,H*.2,H*.78),top=(H-16-bot)/2;L.bh=+(bot/top).toFixed(3);g.style.gridTemplateRows=`minmax(0,1fr) minmax(0,1fr) minmax(0,${L.bh}fr)`;}
+    else if(kind==='glw'){const g=h.closest('.sbody'),r=g.getBoundingClientRect();L.lw=Math.round(cl((ev.clientX-r.left)/k-4,420,1180));g.style.gridTemplateColumns=`${L.lw}px minmax(0,1fr)`;h.style.left=L.lw+'px';}
+    else if(kind==='gch'){const g=h.closest('.sl'),r=g.getBoundingClientRect();L.ch=Math.round(cl((ev.clientY-r.top)/k-4,140,620));g.style.gridTemplateRows=`${L.ch}px minmax(0,1fr)`;h.style.top=L.ch+'px';}
+    else if(kind==='goc'){const c=h.parentElement,r=c.getBoundingClientRect();L.oc=+cl(((ev.clientX-r.left)/k-4)/(c.offsetWidth-8),.2,.8).toFixed(3);c.style.gridTemplateColumns=`minmax(0,${L.oc}fr) 8px minmax(0,${1-L.oc}fr)`;}
+  };
+  const up=()=>{window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);h.classList.remove('drag');saveOp();render();};
+  window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+});
+
 
 function pageStage(P){
   const O=S.op;
@@ -641,25 +669,25 @@ function pageStage(P){
     cvTitle=P.curve==='all'?'GERAL - OBRA':P.curve==='em'?'ELETROMECÂNICA':P.curve.startsWith('disc:')?P.curve.slice(5).toUpperCase():ck[0].name.toUpperCase();}}
   const cvBox=(w,h)=>C?`<div class="cvb">${chartSvg(C,'opsvg-'+P.id,w,h)}<div class="lg2"><span style="--c:var(--plan)">BASELINE</span><span style="--c:var(--fc)">TENDÊNCIA</span><span style="--c:var(--real)">REAL</span></div></div>`:`<div class="cvb" style="align-items:center;justify-content:center;color:#8a94a6;text-align:center;padding:10px">Nenhum cronograma desta disciplina carregado</div>`;
   const np=P.nPhotos;
+  const LY=Object.assign(P.type==='geral'?{lw:780,ch:380,oc:.5}:{pc:.667,bh:2.3},P.lay||{});
   if(P.type==='geral'){
     const n=cards.length,cols=n<=4?2:3,rows=Math.max(1,Math.ceil(n/cols));
     const R=np===1?1:np===2?2:2+Math.ceil((np-1)/2);
     const slots=Array.from({length:np},(_,i)=>slot(i,np===1||np===2?'grid-column:1/-1':i===0?'grid-column:1/-1;grid-row:span 2':'')).join('');
     return `<div class="stage">${hdr(wk)}
-    <div class="sbody"><div class="sl">
+    <div class="sbody" style="grid-template-columns:${LY.lw}px minmax(0,1fr);position:relative"><div class="gh gh-v gh-a noprint" data-gh="glw" style="left:${LY.lw}px;width:8px;top:0;bottom:0;margin-left:-8px;margin-left:0" title="Arraste para ajustar a largura"></div><div class="sl" style="grid-template-rows:${LY.ch}px minmax(0,1fr);position:relative"><div class="gh gh-h noprint" data-gh="gch" style="top:${LY.ch}px" title="Arraste para ajustar a altura dos cards"></div>
       <div class="sg" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${cards.map(gauge).join('')}</div>
-      <div class="sb"><div class="box"><div class="bh">Observações do projeto:</div><textarea data-pf="${P.id}:obs" style="font-size:${O.fs}px">${esc(P.obs)}</textarea></div>
-        <div class="box"><div class="bh" style="text-align:center">Curva S ${esc(cvTitle)}</div>${cvBox(560,500)}</div></div>
+      <div class="sb" style="grid-template-columns:minmax(0,${LY.oc}fr) 8px minmax(0,${1-LY.oc}fr);gap:0"><div class="box"><div class="bh">Observações do projeto:</div><textarea data-pf="${P.id}:obs" style="font-size:${O.fs}px">${esc(P.obs)}</textarea></div>
+        <div class="gh gh-v noprint" data-gh="goc" title="Arraste para ajustar a largura"></div><div class="box"><div class="bh" style="text-align:center">Curva S ${esc(cvTitle)}</div>${cvBox(Math.round((LY.lw-8)*(1-LY.oc)),Math.max(150,Math.round(772-LY.ch)))}</div></div>
     </div><div class="sr" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(${R},minmax(0,1fr))"><div style="display:none"></div>${slots}</div></div></div>`;
   }
   const pos=[[1,1],[2,1],[3,1],[4,1],[2,2],[3,2],[4,2]];
   const cells=cards.slice(0,7).map((c,i)=>`<div class="cell" style="grid-column:${pos[i][0]};grid-row:${pos[i][1]}">${gauge(c)}</div>`).join('');
   const pc=Math.min(np,4),pcols=np>1?2:1;
   return `<div class="stage">${hdr(wk)}
-    <div class="dgrid">${cells}
+    <div class="dgrid" style="grid-template-rows:minmax(0,1fr) minmax(0,1fr) minmax(0,${LY.bh}fr)">${cells}
       <div class="box" style="grid-column:1;grid-row:2/4"><div class="bh">Comentários</div><textarea data-pf="${P.id}:obs" style="font-size:${O.fs}px">${esc(P.obs)}</textarea></div>
-      <div class="box" style="grid-column:2/4;grid-row:3"><div class="bh" style="text-align:center">Registros Fotográficos</div><div class="dpics" style="grid-template-columns:repeat(${pcols},minmax(0,1fr))">${Array.from({length:np},(_,i)=>slot(i)).join('')}</div></div>
-      <div class="box" style="grid-column:4;grid-row:3"><div class="bh" style="text-align:center">Curva S - ${esc(cvTitle||P.name.toUpperCase())}</div>${cvBox(400,420)}</div>
+      <div class="b3" style="grid-column:2/5;grid-row:3;display:grid;grid-template-columns:minmax(0,${LY.pc}fr) 8px minmax(0,${1-LY.pc}fr);position:relative"><div class="gh gh-h noprint" data-gh="dbh" style="top:-8px" title="Arraste para ajustar a altura"></div><div class="box"><div class="bh" style="text-align:center">Registros Fotográficos</div><div class="dpics" style="grid-template-columns:repeat(${pcols},minmax(0,1fr))">${Array.from({length:np},(_,i)=>slot(i)).join('')}</div></div><div class="gh gh-v noprint" data-gh="dpc" title="Arraste para ajustar a largura"></div><div class="box"><div class="bh" style="text-align:center">Curva S - ${esc(cvTitle||P.name.toUpperCase())}</div>${cvBox(Math.round(1178*(1-LY.pc)),Math.max(150,Math.round(814*LY.bh/(2+LY.bh)-50)))}</div></div>
     </div></div>`;
 }
 function viewOnepage(){
@@ -696,6 +724,7 @@ function viewOnepage(){
     <label class="ctl">Fotos <button id="phMinus">−</button><b>${P.nPhotos}</b><button id="phPlus">+</button></label>`}
     ${P.type==='disc'?`<label class="ctl">Disciplina da página <select id="pdisc">${DISC.map(d=>`<option ${d===P.disc?'selected':''}>${d}</option>`).join('')}</select></label><button id="pdef" title="Volta aos cards automáticos">Cards padrão</button>`:''}
     <label class="ctl">Semana (todas as páginas) <input id="weekIn" value="${esc(weekStr())}" style="width:250px"></label><button id="weekAuto" title="Volta a calcular pela data de corte">Automática</button>
+    <button id="lyReset" title="Volta os tamanhos dos campos ao padrão">Restaurar layout</button>
     <label class="ctl">Ajuste das fotos <select id="phFit"><option value="fit" ${S.photoFit==='fit'?'selected':''}>Inteira (sem cortar)</option><option value="fill" ${S.photoFit==='fill'?'selected':''}>Preencher (corta)</option></select></label>
     <label class="ctl">Fonte dos textos <select id="opFs">${[11,12,13,14,15,16].map(v=>`<option ${v===O.fs?'selected':''}>${v}</option>`).join('')}</select></label>
     <label class="ctl"><span class="sw" style="background:${TH_COL.ok}"></span>≥ <input type="number" id="thrOk" value="${S.thr.ok}" style="width:56px">%</label>
@@ -1018,7 +1047,7 @@ function render(){
 
 /* ============ eventos ============ */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-tab],[data-sort],[data-csv],[data-tog],[data-expand],[data-chk],[data-oprm],[data-cki],[data-cup],[data-cdn],#opNew,#opMan,[data-mact],[data-mrm],[data-phrm],[data-pgsel],[data-ftog],[data-fx],[data-fpre],#bkSave,#bkOpen,#pdef,#weekAuto,.ph,#btnAdd,#opAdd,#phMinus,#phPlus,#btnPrint,[data-cardrm],[data-cardlvl],[data-cardscope],#cardAdd,#cardClear,#btnOpen,#btnNew,#btnToday,#btnStatus,#btnCmp,#btnCmpX');if(!t)return;
+  const t=e.target.closest('[data-tab],[data-sort],[data-csv],[data-tog],[data-expand],[data-chk],[data-oprm],[data-cki],[data-cup],[data-cdn],#opNew,#opMan,#lyReset,[data-mact],[data-mrm],[data-phrm],[data-pgsel],[data-ftog],[data-fx],[data-fpre],#bkSave,#bkOpen,#pdef,#weekAuto,.ph,#btnAdd,#opAdd,#phMinus,#phPlus,#btnPrint,[data-cardrm],[data-cardlvl],[data-cardscope],#cardAdd,#cardClear,#btnOpen,#btnNew,#btnToday,#btnStatus,#btnCmp,#btnCmpX');if(!t)return;
   if(t.dataset.tab){S.tab=t.dataset.tab;render();window.scrollTo(0,0);}
   else if(t.dataset.sort){const [id,i]=t.dataset.sort.split('|');const c=S.sort[id];S.sort[id]=c&&c.i==+i?{i:+i,dir:-c.dir}:{i:+i,dir:1};drawTable(id);}
   else if(t.dataset.csv)exportCsv(t.dataset.csv);
@@ -1050,6 +1079,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.cki!=null){const [i,j]=t.dataset.cki.split(':').map(Number);CP().cards[i].k.splice(j,1);cardsEdited();}
   else if(t.dataset.cup!=null){const i=+t.dataset.cup;if(i>0){[CP().cards[i-1],CP().cards[i]]=[CP().cards[i],CP().cards[i-1]];cardsEdited();}}
   else if(t.dataset.cdn!=null){const i=+t.dataset.cdn;if(i<CP().cards.length-1){[CP().cards[i+1],CP().cards[i]]=[CP().cards[i],CP().cards[i+1]];cardsEdited();}}
+  else if(t.id==='lyReset'){delete CP().lay;saveOp();render();}
   else if(t.id==='phMinus'){CP().nPhotos=Math.max(1,CP().nPhotos-1);saveOp();render();}
   else if(t.id==='phPlus'){CP().nPhotos=Math.min(CP().type==='disc'?4:9,CP().nPhotos+1);saveOp();render();}
   else if(t.id==='btnPrint'){window.print();}
