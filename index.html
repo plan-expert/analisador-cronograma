@@ -584,7 +584,7 @@ function discDefaultCards(P){
 function normPages(){
   const pj=S.models[0]?S.models[0].title:'';
   if(!S.pages){
-    S.pages=PGDEF.map(d=>({id:d[0],name:d[1],type:d[2],disc:d[3]||null,title:'',week:'',obs:null,cards:null,curve:null,nPhotos:d[2]==='geral'?5:1,auto:true}));
+    S.pages=PGDEF.map(d=>({id:d[0],name:d[1],type:d[2],disc:d[3]||null,title:'',week:'',obs:null,cards:null,curve:null,nPhotos:d[2]==='cover'?1:5,auto:true}));
     const g=S.pages[1],O=S.op;
     if(O.title)g.title=O.title;if(O.week)g.week=O.week;if(O.obs)g.obs=O.obs;if(O.nPhotos)g.nPhotos=O.nPhotos;
     if(S._legacyCards){g.cards=S._legacyCards;g.auto=false;}
@@ -669,16 +669,16 @@ function pageStage(P){
     cvTitle=P.curve==='all'?'GERAL - OBRA':P.curve==='em'?'ELETROMECÂNICA':P.curve.startsWith('disc:')?P.curve.slice(5).toUpperCase():ck[0].name.toUpperCase();}}
   const cvBox=(w,h)=>C?`<div class="cvb">${chartSvg(C,'opsvg-'+P.id,w,h)}<div class="lg2"><span style="--c:var(--plan)">BASELINE</span><span style="--c:var(--fc)">TENDÊNCIA</span><span style="--c:var(--real)">REAL</span></div></div>`:`<div class="cvb" style="align-items:center;justify-content:center;color:#8a94a6;text-align:center;padding:10px">Nenhum cronograma desta disciplina carregado</div>`;
   const np=P.nPhotos;
-  const LY=Object.assign(P.type==='geral'?{lw:780,ch:380,oc:.5}:{pc:.667,bh:2.3},P.lay||{});
-  if(P.type==='geral'){
+  const LY=Object.assign({lw:780,ch:380,oc:.5},P.lay||{});
+  if(P.type==='geral'||P.type==='disc'){
     const n=cards.length,cols=n<=4?2:3,rows=Math.max(1,Math.ceil(n/cols));
     const R=np===1?1:np===2?2:2+Math.ceil((np-1)/2);
     const slots=Array.from({length:np},(_,i)=>slot(i,np===1||np===2?'grid-column:1/-1':i===0?'grid-column:1/-1;grid-row:span 2':'')).join('');
     return `<div class="stage">${hdr(wk)}
     <div class="sbody" style="grid-template-columns:${LY.lw}px minmax(0,1fr);position:relative"><div class="gh gh-v gh-a noprint" data-gh="glw" style="left:${LY.lw}px;width:8px;top:0;bottom:0;margin-left:-8px;margin-left:0" title="Arraste para ajustar a largura"></div><div class="sl" style="grid-template-rows:${LY.ch}px minmax(0,1fr);position:relative"><div class="gh gh-h noprint" data-gh="gch" style="top:${LY.ch}px" title="Arraste para ajustar a altura dos cards"></div>
       <div class="sg" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${cards.map(gauge).join('')}</div>
-      <div class="sb" style="grid-template-columns:minmax(0,${LY.oc}fr) 8px minmax(0,${1-LY.oc}fr);gap:0"><div class="box"><div class="bh">Observações do projeto:</div><textarea data-pf="${P.id}:obs" style="font-size:${O.fs}px">${esc(P.obs)}</textarea></div>
-        <div class="gh gh-v noprint" data-gh="goc" title="Arraste para ajustar a largura"></div><div class="box"><div class="bh" style="text-align:center">Curva S ${esc(cvTitle)}</div>${cvBox(Math.round((LY.lw-8)*(1-LY.oc)),Math.max(150,Math.round(772-LY.ch)))}</div></div>
+      <div class="sb" style="grid-template-columns:minmax(0,${LY.oc}fr) 8px minmax(0,${1-LY.oc}fr);gap:0"><div class="box"><div class="bh">${P.type==='geral'?'Observações do projeto:':'Comentários'}</div><textarea data-pf="${P.id}:obs" style="font-size:${O.fs}px">${esc(P.obs)}</textarea></div>
+        <div class="gh gh-v noprint" data-gh="goc" title="Arraste para ajustar a largura"></div><div class="box"><div class="bh" style="text-align:center">Curva S ${P.type==='geral'?'':'- '}${esc(cvTitle||P.name.toUpperCase())}</div>${cvBox(Math.round((LY.lw-8)*(1-LY.oc)),Math.max(150,Math.round(772-LY.ch)))}</div></div>
     </div><div class="sr" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(${R},minmax(0,1fr))"><div style="display:none"></div>${slots}</div></div></div>`;
   }
   const pos=[[1,1],[2,1],[3,1],[4,1],[2,2],[3,2],[4,2]];
@@ -1081,7 +1081,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.cdn!=null){const i=+t.dataset.cdn;if(i<CP().cards.length-1){[CP().cards[i+1],CP().cards[i]]=[CP().cards[i],CP().cards[i+1]];cardsEdited();}}
   else if(t.id==='lyReset'){delete CP().lay;saveOp();render();}
   else if(t.id==='phMinus'){CP().nPhotos=Math.max(1,CP().nPhotos-1);saveOp();render();}
-  else if(t.id==='phPlus'){CP().nPhotos=Math.min(CP().type==='disc'?4:9,CP().nPhotos+1);saveOp();render();}
+  else if(t.id==='phPlus'){CP().nPhotos=Math.min(9,CP().nPhotos+1);saveOp();render();}
   else if(t.id==='btnPrint'){window.print();}
   else if(t.dataset.cardrm){S.cards=S.cards.filter(u=>u!==+t.dataset.cardrm);saveCards();render();}
   else if(t.dataset.cardlvl){const l=+t.dataset.cardlvl;for(const x of M.T.filter(x=>x.sum&&x.lvl===l))if(!S.cards.includes(x.uid))S.cards.push(x.uid);saveCards();render();}
