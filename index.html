@@ -122,6 +122,14 @@ svg text{fill:var(--mute);font-size:11px}
 .bh{background:#1226a0;color:#fff;font-size:13px;font-weight:600;padding:5px 10px;flex:none}
 .box textarea{flex:1;border:0;resize:none;padding:8px 10px;font-family:inherit;color:#14181f;background:#fff;outline:none;line-height:1.35}
 .cvb{flex:1;min-height:0;padding:4px 6px;display:flex;flex-direction:column}.cvb svg{flex:1;min-height:0;width:100%}
+.rs{margin:2px 10px 4px;user-select:none;-webkit-user-select:none;touch-action:none;flex:none}
+.rs-lab{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin-bottom:2px}
+.rs-track{position:relative;height:8px;background:#dfe5f0;border-radius:4px;margin:6px 8px 4px}
+.rs-fill{position:absolute;top:0;bottom:0;background:#5b8def;border-radius:4px;cursor:grab;min-width:2px}
+.rs-h{position:absolute;top:-5px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#fff;border:2px solid #2f6fe0;cursor:ew-resize;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.rs-hint{font-size:10px;color:var(--mute);text-align:center}
+.tbx{position:relative;display:flex;flex-direction:column;min-height:0}.tbx textarea{flex:1;min-height:0}
+.tbx .rm{position:absolute;top:4px;right:6px;border:0;background:none;color:#fff;padding:0 4px;font-size:16px;line-height:1;z-index:2}
 .lg2{display:flex;gap:14px;justify-content:center;font-size:11px;color:var(--mute);padding-bottom:4px}
 .lg2 span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;background:var(--c)}
 .sr{display:grid;gap:8px;min-height:0}
@@ -506,6 +514,7 @@ function opScope(k){
   const g=aggr(opKeys(k));return g?{real:g.real,prev:g.prev,w:g.sw,max:g.max}:null;
 }
 function opCardData(c,i){
+  if(c.txt)return {txt:true,title:c.t||'Segurança e SSMA',tx:c.txt.tx||'',span:+c.txt.span===1?1:2,rm:i,rmAttr:'data-oprm',i};
   if(c.man){const m=c.man,n=v=>v===''||v==null||isNaN(+v)?null:+v;const real=n(m.real),prev=n(m.prev);let ad=n(m.ad);if(ad==null)ad=prev>0&&real!=null?real/prev*100:100;
     let max=null;if(m.date){const q=m.date.split('-').map(Number);if(q.length===3)max=new Date(q[0],q[1]-1,q[2]);}
     return {title:c.t||'CARD MANUAL',tip:'Card manual',real:real||0,prev,ad,max,label:m.label||'Término',rm:i,rmAttr:'data-oprm'};}
@@ -598,7 +607,7 @@ function normPages(){
     const dc=P.type==='geral'?'all':'disc:'+P.disc;
     if(P.curve==null||(P.curve.startsWith('n:')&&!opNode(P.curve)))P.curve=dc;
     if(P.auto!==false||!P.cards)P.cards=P.type==='geral'?defaultOpCards().map(k=>({t:'',k:[k]})):discDefaultCards(P);
-    P.cards=P.cards.map(c=>typeof c==='string'?{t:'',k:[c]}:c.man?{t:c.t||'',k:[],man:c.man}:{t:c.t||'',k:(c.k||[]).filter(ok),dt:c.dt||'',lb:c.lb||''});
+    P.cards=P.cards.map(c=>typeof c==='string'?{t:'',k:[c]}:c.txt?{t:c.t||'',k:[],txt:c.txt}:c.man?{t:c.t||'',k:[],man:c.man}:{t:c.t||'',k:(c.k||[]).filter(ok),dt:c.dt||'',lb:c.lb||''});
   }
   if(!S.pgId||!S.pages.some(p=>p.id===S.pgId))S.pgId='geral';
 }
@@ -636,6 +645,37 @@ async function setPhoto(pg,i,file){if(!file||!/^image\//.test(file.type)){alert(
 async function fillPhotos(){for(const P of S.pages){const n=P.type==='cover'?1:P.nPhotos;for(let i=0;i<n;i++){const u=await idbGet(phKey(P.id,i));showPhoto(P.id,i,u);}}}
 function fitStage(){const w=document.querySelector('.pgw.cur .opw'),st=w&&w.querySelector('.stage');if(!w||!st)return;const k=Math.min(1.6,w.clientWidth/1600);st.style.transform=`scale(${k})`;w.style.height=(900*k)+'px';}
 window.addEventListener('resize',fitStage);
+/* ----- seletor de período da curva S (como no BI) ----- */
+function rsRefresh(rs,kind,C0,cr){
+  const n=C0.days.length,[lo,hi]=curveRange(C0,cr),p=i=>+(i/Math.max(1,n-1)*100).toFixed(2);
+  const f=rs.querySelector('.rs-fill');f.style.left=p(lo)+'%';f.style.width=(p(hi)-p(lo))+'%';
+  rs.querySelector('[data-h=lo]').style.left=p(lo)+'%';rs.querySelector('[data-h=hi]').style.left=p(hi)+'%';
+  rs.querySelector('.rs-a').textContent=fd(C0.days[lo]);rs.querySelector('.rs-b').textContent=fd(C0.days[hi]);
+  const cs=sliceCurve(C0,cr);
+  if(kind==='tab'){const sv=$('#scsvg');if(sv){sv.outerHTML=chartSvg(cs);bindChart();}}
+  else{const sv=rs.closest('.cvb').querySelector('svg');if(sv)sv.outerHTML=chartSvg(cs,'opsvg-'+rs.dataset.pg,+rs.dataset.w,+rs.dataset.h);}
+}
+document.addEventListener('pointerdown',e=>{
+  const hd=e.target.closest&&e.target.closest('.rs-h,.rs-fill');if(!hd||e.button>0)return;
+  const rs=hd.closest('.rs'),tr=rs.querySelector('.rs-track'),kind=rs.dataset.rs;e.preventDefault();
+  const C0=kind==='tab'?A.curve:(S._opC||{})[rs.dataset.pg];if(!C0)return;
+  const n=C0.days.length,get=()=>kind==='tab'?S.cr:CP().cr,set=v=>{if(kind==='tab')S.cr=v;else CP().cr=v;};
+  const [lo0,hi0]=curveRange(C0,get()),rect=tr.getBoundingClientRect(),which=hd.dataset.h||'mid',x0=e.clientX;
+  const idx=x=>Math.round(Math.max(0,Math.min(1,(x-rect.left)/rect.width))*(n-1));
+  const mv=ev=>{let a=lo0,b=hi0;
+    if(which==='lo')a=Math.min(idx(ev.clientX),hi0-1);
+    else if(which==='hi')b=Math.max(idx(ev.clientX),lo0+1);
+    else{const w=hi0-lo0,dl=Math.round((ev.clientX-x0)/rect.width*(n-1));a=Math.max(0,Math.min(n-1-w,lo0+dl));b=a+w;}
+    const cr={a:a<=0?'':toIso(C0.days[a]),b:b>=n-1?'':toIso(C0.days[b])};
+    set(cr.a||cr.b?cr:null);rsRefresh(rs,kind,C0,get());};
+  const up=()=>{window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);if(kind==='op')saveOp();};
+  window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+});
+document.addEventListener('dblclick',e=>{
+  const tr=e.target.closest&&e.target.closest('.rs-track');if(!tr)return;const rs=tr.closest('.rs');
+  if(rs.dataset.rs==='tab'){S.cr=null;render();}else{CP().cr=null;saveOp();render();}
+});
+
 /* ----- arrastar divisórias do Onepage ----- */
 document.addEventListener('pointerdown',e=>{
   const h=e.target.closest&&e.target.closest('.gh');if(!h||e.button>0)return;e.preventDefault();
@@ -667,16 +707,18 @@ function pageStage(P){
   if(P.curve.startsWith('n:')){const n=opNode(P.curve);C=nodeCurve(n.m,n.t.uid);cvTitle=(n.t.wbs+' '+n.t.name).toUpperCase();}
   else{const ck=opKeys(P.curve);if(ck.length){C=aggCurve(ck);
     cvTitle=P.curve==='all'?'GERAL - OBRA':P.curve==='em'?'ELETROMECÂNICA':P.curve.startsWith('disc:')?P.curve.slice(5).toUpperCase():ck[0].name.toUpperCase();}}
-  const cvBox=(w,h)=>C?`<div class="cvb">${chartSvg(C,'opsvg-'+P.id,w,h)}<div class="lg2"><span style="--c:var(--plan)">BASELINE</span><span style="--c:var(--fc)">TENDÊNCIA</span><span style="--c:var(--real)">REAL</span></div></div>`:`<div class="cvb" style="align-items:center;justify-content:center;color:#8a94a6;text-align:center;padding:10px">Nenhum cronograma desta disciplina carregado</div>`;
+  S._opC=S._opC||{};S._opC[P.id]=C;
+  const cvBox=(w,h)=>C?`<div class="cvb">${chartSvg(sliceCurve(C,P.cr),'opsvg-'+P.id,w,h)}<div class="lg2"><span style="--c:var(--plan)">BASELINE</span><span style="--c:var(--fc)">TENDÊNCIA</span><span style="--c:var(--real)">REAL</span></div>${rangeBar('op',C,P.cr,`data-pg="${P.id}" data-w="${w}" data-h="${h}"`)}</div>`:`<div class="cvb" style="align-items:center;justify-content:center;color:#8a94a6;text-align:center;padding:10px">Nenhum cronograma desta disciplina carregado</div>`;
   const np=P.nPhotos;
   const LY=Object.assign({lw:780,ch:380,oc:.5},P.lay||{});
   if(P.type==='geral'||P.type==='disc'){
-    const n=cards.length,cols=n<=4?2:3,rows=Math.max(1,Math.ceil(n/cols));
+    const n=cards.length,cols=n<=4?2:3,rows=Math.max(1,Math.ceil(cards.reduce((u,o)=>u+(o.txt?o.span:1),0)/cols));
+    const txtBox=o=>`<div class="box tbx" style="grid-row:span ${o.span}"><button class="rm noprint" data-oprm="${o.rm}" title="Remover">×</button><div class="bh">${esc(o.title)}</div><textarea data-ctx="${o.i}" style="font-size:${O.fs}px">${esc(o.tx)}</textarea></div>`;
     const R=np===1?1:np===2?2:2+Math.ceil((np-1)/2);
     const slots=Array.from({length:np},(_,i)=>slot(i,np===1||np===2?'grid-column:1/-1':i===0?'grid-column:1/-1;grid-row:span 2':'')).join('');
     return `<div class="stage">${hdr(wk)}
     <div class="sbody" style="grid-template-columns:${LY.lw}px minmax(0,1fr);position:relative"><div class="gh gh-v gh-a noprint" data-gh="glw" style="left:${LY.lw}px;width:8px;top:0;bottom:0;margin-left:-8px;margin-left:0" title="Arraste para ajustar a largura"></div><div class="sl" style="grid-template-rows:${LY.ch}px minmax(0,1fr);position:relative"><div class="gh gh-h noprint" data-gh="gch" style="top:${LY.ch}px" title="Arraste para ajustar a altura dos cards"></div>
-      <div class="sg" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr))">${cards.map(gauge).join('')}</div>
+      <div class="sg" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-template-rows:repeat(${rows},minmax(0,1fr));grid-auto-rows:minmax(0,1fr)">${cards.map(o=>o.txt?txtBox(o):gauge(o)).join('')}</div>
       <div class="sb" style="grid-template-columns:minmax(0,${LY.oc}fr) 8px minmax(0,${1-LY.oc}fr);gap:0"><div class="box"><div class="bh">${P.type==='geral'?'Observações do projeto:':'Comentários'}</div><textarea data-pf="${P.id}:obs" style="font-size:${O.fs}px">${esc(P.obs)}</textarea></div>
         <div class="gh gh-v noprint" data-gh="goc" title="Arraste para ajustar a largura"></div><div class="box"><div class="bh" style="text-align:center">Curva S ${P.type==='geral'?'':'- '}${esc(cvTitle||P.name.toUpperCase())}</div>${cvBox(Math.round((LY.lw-8)*(1-LY.oc)),Math.max(150,Math.round(772-LY.ch)))}</div></div>
     </div><div class="sr" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(${R},minmax(0,1fr))"><div style="display:none"></div>${slots}</div></div></div>`;
@@ -706,7 +748,9 @@ function viewOnepage(){
     ed=`<div class="note">Capa: clique na imagem para escolher a foto (ou arraste o arquivo). Título e semana são editados direto nas faixas azuis.</div>`;
   }else{
     ed=`<div class="note" style="margin-bottom:6px">Cada card pode considerar um ou vários escopos: o projeto, uma disciplina, um cronograma ou qualquer WBS. Com mais de um escopo, o card consolida pelos pesos de cada um.${P.type==='disc'?' Esta página mostra até 7 cards.':''}${P.auto!==false?' (Cards no padrão automático: mudam sozinhos conforme os cronogramas carregados, até você editar.)':''}</div>
-  <div class="cedit">${P.cards.map((c,i)=>c.man?`<div class="ce"><b>${i+1}</b><input data-ctitle="${i}" value="${esc(c.t)}" placeholder="título do card manual" style="width:190px"><span class="chip">MANUAL</span>
+  <div class="cedit">${P.cards.map((c,i)=>c.txt?`<div class="ce"><b>${i+1}</b><input data-ctitle="${i}" value="${esc(c.t)}" placeholder="título da caixa de texto" style="width:190px"><span class="chip">TEXTO</span>
+    <label class="ctl">Altura <select data-tspan="${i}"><option value="1" ${+c.txt.span===1?'selected':''}>1 card</option><option value="2" ${+c.txt.span!==1?'selected':''}>2 cards</option></select></label>
+    <button data-cup="${i}" title="Subir">↑</button><button data-cdn="${i}" title="Descer">↓</button><button data-oprm="${i}">Remover card</button></div>`:c.man?`<div class="ce"><b>${i+1}</b><input data-ctitle="${i}" value="${esc(c.t)}" placeholder="título do card manual" style="width:190px"><span class="chip">MANUAL</span>
     <label class="ctl">% real <input type="number" data-mf="${i}:real" value="${esc(c.man.real??'')}" style="width:64px"></label>
     <label class="ctl">% previsto <input type="number" data-mf="${i}:prev" value="${esc(c.man.prev??'')}" style="width:64px"></label>
     <label class="ctl">Aderência % <input type="number" data-mf="${i}:ad" value="${esc(c.man.ad??'')}" placeholder="auto" style="width:64px"></label>
@@ -719,7 +763,7 @@ function viewOnepage(){
     <button data-cup="${i}" title="Subir">↑</button><button data-cdn="${i}" title="Descer">↓</button><button data-oprm="${i}">Remover card</button></div>`).join('')}</div>`;
   }
   const tools=`<div class="tools"><button id="btnAdd" class="pri">+ Adicionar cronograma(s)</button>
-    ${P.type==='cover'?'':`<button id="opNew">+ Novo card</button><button id="opMan" title="Card em que você digita % real, % previsto e a aderência">+ Card manual</button>
+    ${P.type==='cover'?'':`<button id="opNew">+ Novo card</button><button id="opMan" title="Card em que você digita % real, % previsto e a aderência">+ Card manual</button><button id="opTxt" title="Caixa de texto igual à de comentários, com o título que você escolher">+ Caixa de texto</button>
     <label class="ctl">Curva S <select id="opCurve" style="max-width:300px">${opts.map(o=>`<option value="${esc(o[0])}" ${o[0]===P.curve?'selected':''}>${esc(o[1])}</option>`).join('')}</select></label>
     <label class="ctl">Fotos <button id="phMinus">−</button><b>${P.nPhotos}</b><button id="phPlus">+</button></label>`}
     ${P.type==='disc'?`<label class="ctl">Disciplina da página <select id="pdisc">${DISC.map(d=>`<option ${d===P.disc?'selected':''}>${d}</option>`).join('')}</select></label><button id="pdef" title="Volta aos cards automáticos">Cards padrão</button>`:''}
@@ -784,13 +828,25 @@ function viewResumo(){
   </div>`;
 }
 
+const isoD=v=>{const [y,m,d]=v.split('-').map(Number);return new Date(y,m-1,d);};
+const toIso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function curveRange(C,cr){const n=C.days.length;let lo=0,hi=n-1;
+  if(cr&&cr.a){const a=isoD(cr.a);const i=C.days.findIndex(d=>sod(d)>=a);lo=i<0?n-1:i;}
+  if(cr&&cr.b){const b=isoD(cr.b);let j=-1;C.days.forEach((d,i)=>{if(sod(d)<=b)j=i;});hi=j<0?0:j;}
+  if(hi<=lo){hi=Math.min(n-1,lo+1);lo=Math.max(0,hi-1);}return [lo,hi];}
+function sliceCurve(C,cr){const [lo,hi]=curveRange(C,cr);if(lo===0&&hi===C.days.length-1)return C;
+  let ci=C.cutIdx-lo;if(C.cutIdx<0||ci<0||ci>hi-lo)ci=-1;
+  return {days:C.days.slice(lo,hi+1),plan:C.plan.slice(lo,hi+1),act:C.act.slice(lo,hi+1),fc:C.fc.slice(lo,hi+1),cutIdx:ci};}
+const curCurve=()=>sliceCurve(A.curve,S.cr);
+function rangeBar(kind,C,cr,extra){const n=C.days.length,[lo,hi]=curveRange(C,cr),p=i=>+(i/Math.max(1,n-1)*100).toFixed(2);
+  return `<div class="rs noprint" data-rs="${kind}" ${extra||''}><div class="rs-lab"><span class="rs-a">${fd(C.days[lo])}</span><span class="rs-b">${fd(C.days[hi])}</span></div><div class="rs-track" title="Arraste as pontas para escolher o período · clique duas vezes para mostrar tudo"><div class="rs-fill" style="left:${p(lo)}%;width:${p(hi)-p(lo)}%"></div><div class="rs-h" data-h="lo" style="left:${p(lo)}%"></div><div class="rs-h" data-h="hi" style="left:${p(hi)}%"></div></div></div>`;}
 function chartSvg(C,id,W,H){
   C=C||A.curve;id=id||'scsvg';W=W||1000;H=H||400;const m={l:46,r:16,t:14,b:34};
   const n=C.days.length,x=i=>m.l+(W-m.l-m.r)*i/Math.max(1,n-1),y=v=>m.t+(H-m.t-m.b)*(1-v/100);
   const line=(arr,cls,dash)=>{let d='',pen=false;arr.forEach((v,i)=>{if(v==null){pen=false;return;}d+=(pen?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1);pen=true;});return `<path d="${d}" fill="none" stroke="var(${cls})" stroke-width="2.2" ${dash?'stroke-dasharray="6 5"':''}/>`;};
   let g='';for(let v=0;v<=100;v+=20)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l-8}" y="${y(v)+4}" text-anchor="end">${v}%</text>`;
-  const step=Math.max(1,Math.ceil(n/30/Math.max(3,Math.floor(W/95))));let lastM=-1,xt='';
-  C.days.forEach((d,i)=>{const k=d.getFullYear()*12+d.getMonth();if(k!==lastM){lastM=k;if(((k%step)===0||step===1)){xt+=`<line x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--grid)"/><text x="${x(i)}" y="${H-12}" text-anchor="middle">${d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.','').replace(' de ','/')}</text>`;}}});
+  const step=Math.max(1,Math.ceil(n/30/Math.max(3,Math.floor(W/95))));let lastM=-1,xt='',lastX=-1e9;
+  C.days.forEach((d,i)=>{const k=d.getFullYear()*12+d.getMonth();if(k!==lastM){lastM=k;if(((k%step)===0||step===1)&&x(i)-lastX>=Math.max(44,W*.05)){lastX=x(i);xt+=`<line x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--grid)"/><text x="${x(i)}" y="${H-12}" text-anchor="middle">${d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.','').replace(' de ','/')}</text>`;}}});
   const cx=C.cutIdx>=0?x(C.cutIdx):null;
   return `<svg id="${id}" viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${g}${xt}
     ${cx!=null?`<line x1="${cx}" x2="${cx}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 4"/><text x="${cx+5}" y="${m.t+10}">corte ${fd(S.cutoff)}</text>`:''}
@@ -804,7 +860,7 @@ function viewCurva(){
     ${K.node?`<span class="mute">${K.fb?'sem trabalho/peso nessas tarefas — usando peso igual · ':''}${K.n} tarefa(s) em ${esc(K.node.wbs)} – ${esc(K.node.name)}</span>`:''}</div>
   <div class="note">Curva S ponderada por <b>${{dur:'duração',work:'trabalho',cost:'custo',eq:'igual'}[S.weight]}</b>. <b>Previsto</b> = ${baseLabel()}. <b>Realizado</b> ${S.real==='work'?'= trabalho real acumulado (campo Trabalho real). Quando o XML traz o trabalho real em fases de tempo, usa o histórico dia a dia; senão, distribui o trabalho real de cada tarefa entre o início real e o corte (aproximação linear)':'é reconstruído a partir do % concluído e das datas reais de cada tarefa (aproximação linear)'}.${A.src==='baseline'?' O previsto usa o trabalho da linha de base em fases de tempo, quando disponível.':''} A linha tracejada é a projeção: o restante de cada tarefa distribuído pelas datas atuais.</div>
   <div class="grid kpis" style="margin-bottom:12px">${kpi('Previsto no corte',nf(K.prev)+'%')}${kpi('Realizado',nf(K.real)+'%')}${kpi('Desvio',(K.real-K.prev>0?'+':'')+nf(K.real-K.prev)+' p.p.','',K.real-K.prev<-2?'bad':'ok')}${kpi('SPI',K.spi==null?'—':nf(K.spi,2))}</div>
-  <div class="card chartwrap" id="scwrap">${chartSvg()}<div class="tip" id="tip"></div>
+  <div class="card chartwrap" id="scwrap">${chartSvg(curCurve())}${rangeBar('tab',C,S.cr)}<div class="tip" id="tip"></div>
     <div class="legend" style="margin-top:6px"><span style="--c:var(--plan)">Previsto</span><span style="--c:var(--real)">Realizado</span><span style="--c:var(--fc)">Projeção (restante pelas datas atuais)</span></div></div>
   <h3>Dados da curva</h3>
   ${(()=>{const rows=[];const days=C.days;let last=-1;days.forEach((d,i)=>{const k=d.getFullYear()*12+d.getMonth();if(k!==last||i===days.length-1){rows.push({d,p:C.plan[i],a:C.act[i],f:C.fc[i]});last=k;}});
@@ -812,7 +868,7 @@ function viewCurva(){
 }
 function bindChart(){
   const svg=$('#scsvg');if(!svg)return;const tip=$('#tip'),hov=$('#scsvg-hov'),wrap=$('#scwrap');
-  const C=A.curve,W=1000,m={l:46,r:16};
+  const C=curCurve(),W=1000,m={l:46,r:16};
   svg.addEventListener('mousemove',e=>{
     const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W;
     const i=Math.max(0,Math.min(C.days.length-1,Math.round((px-m.l)/(W-m.l-m.r)*(C.days.length-1))));
@@ -1047,7 +1103,7 @@ function render(){
 
 /* ============ eventos ============ */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-tab],[data-sort],[data-csv],[data-tog],[data-expand],[data-chk],[data-oprm],[data-cki],[data-cup],[data-cdn],#opNew,#opMan,#lyReset,[data-mact],[data-mrm],[data-phrm],[data-pgsel],[data-ftog],[data-fx],[data-fpre],#bkSave,#bkOpen,#pdef,#weekAuto,.ph,#btnAdd,#opAdd,#phMinus,#phPlus,#btnPrint,[data-cardrm],[data-cardlvl],[data-cardscope],#cardAdd,#cardClear,#btnOpen,#btnNew,#btnToday,#btnStatus,#btnCmp,#btnCmpX');if(!t)return;
+  const t=e.target.closest('[data-tab],[data-sort],[data-csv],[data-tog],[data-expand],[data-chk],[data-oprm],[data-cki],[data-cup],[data-cdn],#opNew,#opMan,#opTxt,#lyReset,[data-mact],[data-mrm],[data-phrm],[data-pgsel],[data-ftog],[data-fx],[data-fpre],#bkSave,#bkOpen,#pdef,#weekAuto,.ph,#btnAdd,#opAdd,#phMinus,#phPlus,#btnPrint,[data-cardrm],[data-cardlvl],[data-cardscope],#cardAdd,#cardClear,#btnOpen,#btnNew,#btnToday,#btnStatus,#btnCmp,#btnCmpX');if(!t)return;
   if(t.dataset.tab){S.tab=t.dataset.tab;render();window.scrollTo(0,0);}
   else if(t.dataset.sort){const [id,i]=t.dataset.sort.split('|');const c=S.sort[id];S.sort[id]=c&&c.i==+i?{i:+i,dir:-c.dir}:{i:+i,dir:1};drawTable(id);}
   else if(t.dataset.csv)exportCsv(t.dataset.csv);
@@ -1074,6 +1130,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.mact!=null){setActive(+t.dataset.mact);}
   else if(t.dataset.mrm!=null){if(confirm('Remover este cronograma da análise?'))removeModel(+t.dataset.mrm);}
   else if(t.id==='btnAdd')$('#fileAdd').click();
+  else if(t.id==='opTxt'){CP().cards.unshift({t:'Segurança e SSMA',k:[],txt:{tx:'',span:2}});cardsEdited();}
   else if(t.id==='opMan'){CP().cards.push({t:'',k:[],man:{real:'',prev:'',ad:'',date:'',label:''}});cardsEdited();}
   else if(t.id==='opNew'){CP().cards.push({t:'',k:[]});cardsEdited();}
   else if(t.dataset.cki!=null){const [i,j]=t.dataset.cki.split(':').map(Number);CP().cards[i].k.splice(j,1);cardsEdited();}
@@ -1099,6 +1156,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.filter){S.filter[t.dataset.filter]=t.value;drawTable(t.dataset.filter);}
   else if(t.id==='fQ'){S.fl.q=t.value;const p=t.selectionStart;render();const n=$('#fQ');n.focus();n.setSelectionRange(p,p);}
   else if(t.id==='weekIn'){S.week=t.value;saveOp();document.querySelectorAll('.wkv').forEach(e=>e.textContent=weekStr());}
+  else if(t.dataset.ctx!=null){const c=CP().cards[+t.dataset.ctx];if(c&&c.txt){c.txt.tx=t.value;saveOp();}}
   else if(t.dataset.pf){const [id,f]=t.dataset.pf.split(':');const P=S.pages.find(p=>p.id===id);if(P){P[f]=t.value;saveOp();}}
   else if(t.dataset.mname!=null){S.models[+t.dataset.mname].name=t.value;saveOp();}
   else if(t.id==='treeQ'){S.treeQ=t.value;const p=t.selectionStart;render();const n=$('#treeQ');n.focus();n.setSelectionRange(p,p);}
@@ -1125,6 +1183,7 @@ document.addEventListener('change',e=>{
   else if(t.id==='actSel'){setActive(+t.value);}
   else if(t.dataset.cadd!=null){if(t.value){const c=CP().cards[+t.dataset.cadd];if(!c.k.includes(t.value))c.k.push(t.value);cardsEdited();}}
   else if(t.dataset.cdt!=null){CP().cards[+t.dataset.cdt].dt=t.value;cardsEdited();}
+  else if(t.dataset.tspan!=null){CP().cards[+t.dataset.tspan].txt.span=+t.value;cardsEdited();}
   else if(t.dataset.mf!=null){const [i,f]=t.dataset.mf.split(':');CP().cards[+i].man[f]=t.value;cardsEdited();}
   else if(t.dataset.ctitle!=null){CP().cards[+t.dataset.ctitle].t=t.value.trim();cardsEdited();}
   else if(t.dataset.mdisc!=null){S.models[+t.dataset.mdisc].disc=t.value;saveOp();render();}
