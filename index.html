@@ -128,6 +128,8 @@ svg text{fill:var(--mute);font-size:11px}
 .rs-fill{position:absolute;top:0;bottom:0;background:#5b8def;border-radius:4px;cursor:grab;min-width:2px}
 .rs-h{position:absolute;top:-5px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#fff;border:2px solid #2f6fe0;cursor:ew-resize;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .rs-hint{font-size:10px;color:var(--mute);text-align:center}
+.sg .gc{container-type:size}
+@container (max-height:165px){.hd{min-height:0!important}.ttl{font-size:11px!important;-webkit-line-clamp:2!important}.bd{font-size:9.5px!important;padding:2px 5px!important}}
 .tbx{position:relative;display:flex;flex-direction:column;min-height:0}.tbx textarea{flex:1;min-height:0}
 .tbx .rm{position:absolute;top:4px;right:6px;border:0;background:none;color:#fff;padding:0 4px;font-size:16px;line-height:1;z-index:2}
 .lg2{display:flex;gap:14px;justify-content:center;font-size:11px;color:var(--mute);padding-bottom:4px}
@@ -289,7 +291,7 @@ function gauge(o){
     mk=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#1f4fd8" stroke-width="3"/><text x="${l[0]}" y="${prev>=90||prev<=10?l[1]-7:l[1]+3}" text-anchor="${prev>=90?'start':prev<=10?'end':'middle'}" style="font-size:11px;font-weight:600;fill:#1f4fd8">${nf(prev,0)}%</text>`;}
   const dt=o.max?fd(o.max):'';
   const rm=o.rm!=null?`<button class="rm noprint" ${o.rmAttr||'data-cardrm'}="${o.rm}" title="Remover">×</button>`:'';
-  return `<div class="gc"><div class="hd"><div class="ttl" ${o.scope!=null?`data-cardscope="${o.scope}"`:''} title="${esc(o.tip||o.title)}">${esc(o.title)}</div>
+  return `<div class="gc"${o.sty?` style="${o.sty}"`:''}><div class="hd"><div class="ttl" ${o.scope!=null?`data-cardscope="${o.scope}"`:''} title="${esc(o.tip||o.title)}">${esc(o.title)}</div>
     <div class="bd" style="background:${col}">Aderência ${nf(ad,0)}%<br>${esc(o.label||'Término')} ${dt}</div></div>${rm}
     <svg viewBox="0 -12 280 140"><path d="${arc(100)}" fill="none" stroke="var(--grid)" stroke-width="${sw}"/>
     <path d="${arc(real)}" fill="none" stroke="${col}" stroke-width="${sw}"/>${mk}
@@ -713,6 +715,9 @@ function pageStage(P){
   const LY=Object.assign({lw:780,ch:380,oc:.5},P.lay||{});
   if(P.type==='geral'||P.type==='disc'){
     const n=cards.length,cols=n<=4?2:3,rows=Math.max(1,Math.ceil(cards.reduce((u,o)=>u+(o.txt?o.span:1),0)/cols));
+    {const occ=[];const f=(r,c)=>occ[r]&&occ[r][c];const set=(r,c)=>{(occ[r]=occ[r]||[])[c]=1;};
+     cards.forEach(o=>{o.sp=o.txt?o.span:1;let r=0,c=0,ok=false;for(r=0;r<rows+3&&!ok;r++)for(c=0;c<cols&&!ok;c++){let free=true;for(let k=0;k<o.sp;k++)if(f(r+k,c))free=false;if(free){ok=true;o.r=r;o.c=c;}}for(let k=0;k<o.sp;k++)set(o.r+k,o.c);});
+     cards.forEach(o=>{if(o.txt)return;while(o.r+o.sp<rows&&!f(o.r+o.sp,o.c)){set(o.r+o.sp,o.c);o.sp++;}if(o.sp>1)o.sty='grid-row:span '+o.sp;});}
     const txtBox=o=>`<div class="box tbx" style="grid-row:span ${o.span}"><button class="rm noprint" data-oprm="${o.rm}" title="Remover">×</button><div class="bh">${esc(o.title)}</div><textarea data-ctx="${o.i}" style="font-size:${O.fs}px">${esc(o.tx)}</textarea></div>`;
     const R=np===1?1:np===2?2:2+Math.ceil((np-1)/2);
     const slots=Array.from({length:np},(_,i)=>slot(i,np===1||np===2?'grid-column:1/-1':i===0?'grid-column:1/-1;grid-row:span 2':'')).join('');
