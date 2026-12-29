@@ -157,6 +157,7 @@ body.pfill .ph img{object-fit:cover}
 .stage .pth{font-weight:700;font-size:16px;color:#215e99;white-space:nowrap}
 .stage .ppdot{width:18px;height:18px;border-radius:50%;cursor:pointer;border:2px solid #fff;box-shadow:0 0 0 1px #cfd4dc}
 .stage.ppt .ph{border-radius:2px}
+#scwrap{--plan:#2f8cf0;--fc:#1226a0;--real:#22b24c}
 .stage .mvh{position:absolute;left:-22px;top:6px;width:20px;height:22px;line-height:22px;text-align:center;cursor:move;color:#215e99;background:#e8eef8;border-radius:4px;font-size:14px;user-select:none;touch-action:none}
 @page ppt{size:1008px 1344px;margin:0}
 @media print{
@@ -581,7 +582,7 @@ function aggCurve(ms){
 /* ----- persistência (onepage) ----- */
 function saveOp(){try{
   const meta={};for(const m of S.models)meta[m.key]={name:m.name,disc:m.disc,wman:m.wman};
-  localStorage.setItem('ac:op',JSON.stringify({v:2,fs:S.op.fs,week:S.week||'',pages:S.pages,meta,thr:S.thr,pf:S.photoFit}));}catch(e){}}
+  localStorage.setItem('ac:op',JSON.stringify({v:2,fs:S.op.fs,week:S.week||'',pages:S.pages,meta,thr:S.thr,pf:S.photoFit,bars:!!S.bars}));}catch(e){}}
 function loadOp(){let b=null;try{b=JSON.parse(localStorage.getItem('ac:op'));}catch(e){}
   S.pages=null;S._legacyCards=null;S._legacyCurve=null;S.week='';
   if(b){
@@ -589,7 +590,7 @@ function loadOp(){let b=null;try{b=JSON.parse(localStorage.getItem('ac:op'));}ca
     if(b.fs)S.op.fs=b.fs;
     if(b.pages&&b.pages.length)S.pages=b.pages;
     else{Object.assign(S.op,b.op||{});S._legacyCards=b.cards||null;S._legacyCurve=b.curve||null;}
-    if(b.thr)S.thr=b.thr;S._meta=b.meta||{};if(b.pf)S.photoFit=b.pf;}
+    if(b.thr)S.thr=b.thr;S._meta=b.meta||{};if(b.pf)S.photoFit=b.pf;S.bars=!!b.bars;}
   else S._meta={};
 }
 function applyMeta(ms){for(const m of ms){const x=S._meta&&S._meta[m.key];if(x){m.name=x.name||m.name;m.disc=x.disc||m.disc;m.wman=x.wman||null;}}}
@@ -631,14 +632,14 @@ async function exportReport(){
   const photos={};
   for(const P of S.pages){const n=P.type==='cover'?1:9;for(let i=0;i<n;i++){const k=phKey(P.id,i),u=await idbGet(k);if(u)photos[k]=u;}}
   const meta={};for(const m of S.models)meta[m.key]={name:m.name,disc:m.disc,wman:m.wman};
-  const blob=new Blob([JSON.stringify({app:'analisador-cronograma',v:2,fs:S.op.fs,week:S.week||'',pages:S.pages,meta,thr:S.thr,pf:S.photoFit,photos})],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({app:'analisador-cronograma',v:2,fs:S.op.fs,week:S.week||'',pages:S.pages,meta,thr:S.thr,pf:S.photoFit,bars:!!S.bars,photos})],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='onepage-'+isoDay(new Date())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
 }
 async function importReport(f){
   try{
     const b=JSON.parse(await f.text());
     if(b.app!=='analisador-cronograma'||!b.pages)throw new Error('Este arquivo não é um backup do Onepage.');
-    S.pages=b.pages;S.week=b.week||'';if(b.fs)S.op.fs=b.fs;if(b.thr)S.thr=b.thr;S.photoFit=b.pf||'fit';S._meta=b.meta||{};
+    S.pages=b.pages;S.week=b.week||'';if(b.fs)S.op.fs=b.fs;if(b.thr)S.thr=b.thr;S.photoFit=b.pf||'fit';S.bars=!!b.bars;S._meta=b.meta||{};
     applyMeta(S.models);
     for(const [k,u] of Object.entries(b.photos||{}))await idbSet(k,u);
     saveOp();analyzeAll();render();
@@ -729,7 +730,7 @@ function pptStage(P){
   else{const ck=opKeys(P.curve);if(ck.length)C=aggCurve(ck);}
   S._opC=S._opC||{};S._opC[P.id]=C;
   let pv=null,rl=null;
-  if(C){const i=C.cutIdx>=0?C.cutIdx:C.days.length-1;pv=C.plan[i];rl=C.act[i];}
+  if(C){if(C.cutIdx>=0){pv=C.plan[C.cutIdx];rl=C.act[C.cutIdx];}else if(sod(S.cutoff)<C.days[0]){pv=0;rl=0;}else{const i=C.days.length-1;pv=C.plan[i];rl=C.act[i];}}
   const cw=906,ch=212;
   const cv=C?`<div class="cvb">${chartSvg(sliceCurve(C,P.cr),'opsvg-'+P.id,cw,ch)}<div class="lg2"><span style="--c:var(--plan)">BASELINE</span><span style="--c:var(--fc)">TENDÊNCIA</span><span style="--c:var(--real)">REAL</span></div>${rangeBar('op',C,P.cr,`data-pg="${P.id}" data-w="${cw}" data-h="${ch}"`)}</div>`:`<div class="cvb" style="align-items:center;justify-content:center;color:#8a94a6">Nenhum cronograma carregado</div>`;
   const date=D.date||fd(S.cutoff);
@@ -847,6 +848,7 @@ function viewOnepage(){
     ${P.type==='disc'?`<label class="ctl">Disciplina da página <select id="pdisc">${DISC.map(d=>`<option ${d===P.disc?'selected':''}>${d}</option>`).join('')}</select></label><button id="pdef" title="Volta aos cards automáticos">Cards padrão</button>`:''}
     <label class="ctl">Semana (todas as páginas) <input id="weekIn" value="${esc(weekStr())}" style="width:250px"></label><button id="weekAuto" title="Volta a calcular pela data de corte">Automática</button>
     <button id="lyReset" title="Volta os tamanhos dos campos ao padrão">Restaurar layout</button>
+    <label class="ctl"><input type="checkbox" id="barsT" ${S.bars?'checked':''}> Barras diárias</label>
     <label class="ctl">Ajuste das fotos <select id="phFit"><option value="fit" ${S.photoFit==='fit'?'selected':''}>Inteira (sem cortar)</option><option value="fill" ${S.photoFit==='fill'?'selected':''}>Preencher (corta)</option></select></label>
     <label class="ctl">Fonte dos textos <select id="opFs">${[11,12,13,14,15,16].map(v=>`<option ${v===O.fs?'selected':''}>${v}</option>`).join('')}</select></label>
     <label class="ctl"><span class="sw" style="background:${TH_COL.ok}"></span>≥ <input type="number" id="thrOk" value="${S.thr.ok}" style="width:56px">%</label>
@@ -919,14 +921,37 @@ const curCurve=()=>sliceCurve(A.curve,S.cr);
 function rangeBar(kind,C,cr,extra){const n=C.days.length,[lo,hi]=curveRange(C,cr),p=i=>+(i/Math.max(1,n-1)*100).toFixed(2);
   return `<div class="rs noprint" data-rs="${kind}" ${extra||''}><div class="rs-lab"><span class="rs-a">${fd(C.days[lo])}</span><span class="rs-b">${fd(C.days[hi])}</span></div><div class="rs-track" title="Arraste as pontas para escolher o período · clique duas vezes para mostrar tudo"><div class="rs-fill" style="left:${p(lo)}%;width:${p(hi)-p(lo)}%"></div><div class="rs-h" data-h="lo" style="left:${p(lo)}%"></div><div class="rs-h" data-h="hi" style="left:${p(hi)}%"></div></div></div>`;}
 function chartSvg(C,id,W,H){
-  C=C||A.curve;id=id||'scsvg';W=W||1000;H=H||400;const m={l:46,r:16,t:14,b:34};
-  const n=C.days.length,x=i=>m.l+(W-m.l-m.r)*i/Math.max(1,n-1),y=v=>m.t+(H-m.t-m.b)*(1-v/100);
+  C=C||A.curve;id=id||'scsvg';W=W||1000;H=H||400;const n=C.days.length;const m={l:46,r:16,t:14,b:(((W-46-16)/Math.max(1,n-1))>=5?48:34)};
+  const x=i=>m.l+(W-m.l-m.r)*i/Math.max(1,n-1),y=v=>m.t+(H-m.t-m.b)*(1-v/100);
   const line=(arr,cls,dash)=>{let d='',pen=false;arr.forEach((v,i)=>{if(v==null){pen=false;return;}d+=(pen?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1);pen=true;});return `<path d="${d}" fill="none" stroke="var(${cls})" stroke-width="2.2" ${dash?'stroke-dasharray="6 5"':''}/>`;};
   let g='';for(let v=0;v<=100;v+=20)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l-8}" y="${y(v)+4}" text-anchor="end">${v}%</text>`;
-  const step=Math.max(1,Math.ceil(n/30/Math.max(3,Math.floor(W/95))));let lastM=-1,xt='',lastX=-1e9;
-  C.days.forEach((d,i)=>{const k=d.getFullYear()*12+d.getMonth();if(k!==lastM){lastM=k;if(((k%step)===0||step===1)&&x(i)-lastX>=Math.max(44,W*.05)){lastX=x(i);xt+=`<line x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--grid)"/><text x="${x(i)}" y="${H-12}" text-anchor="middle">${d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.','').replace(' de ','/')}</text>`;}}});
+  const dly=(W-m.l-m.r)/Math.max(1,n-1)>=5;const step=Math.max(1,Math.ceil(n/30/Math.max(3,Math.floor(W/95))));let lastM=-1,xt='',lastX=-1e9;
+  C.days.forEach((d,i)=>{const k=d.getFullYear()*12+d.getMonth();if(k!==lastM){lastM=k;if(((k%step)===0||step===1)&&x(i)-lastX>=Math.max(44,W*.05)){lastX=x(i);xt+=`${dly?'':`<line x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--grid)"/>`}${dly?'':`<text x="${x(i)}" y="${H-12}" text-anchor="middle">${d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.','').replace(' de ','/')}</text>`}`;}}});
+  {const pxd=(W-m.l-m.r)/Math.max(1,n-1);
+   if(pxd>=2.5){
+    const ds=pxd>=24?1:Math.ceil(24/pxd),lab=pxd>=5;let dt='',mt='';
+    const mn=d=>d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.','').replace(' de ','/');
+    C.days.forEach((d,i)=>{const X=x(i),dd=d.getDate();
+      dt+=`<line x1="${X}" x2="${X}" y1="${H-m.b}" y2="${H-m.b+(dd===1?7:4)}" stroke="var(--mute)"/>`;
+      if(lab&&(i%ds===0))dt+=`<text x="${X}" y="${H-m.b+17}" text-anchor="middle" font-size="10" fill="var(--mute)">${dd}</text>`;
+      if(lab&&(dd===1||i===0)){const left=new Date(d.getFullYear(),d.getMonth()+1,0).getDate()-dd;if(dd===1||left*pxd>=70)mt+=`<text x="${X}" y="${H-m.b+31}" text-anchor="${dd===1?'start':'start'}" font-weight="700">${mn(d)}</text>`;}});
+    xt+=dt+mt;}}
+  let br='';
+  if(S.bars&&n>1){
+    const dp=[],da=[];let mx=0;
+    for(let i=1;i<n;i++){const p=C.plan[i]-C.plan[i-1],a2=(C.act[i]!=null&&C.act[i-1]!=null)?C.act[i]-C.act[i-1]:null;dp[i]=p;da[i]=a2;mx=Math.max(mx,p,a2||0);}
+    if(mx>0){
+      const zone=(H-m.t-m.b)*.30,base=H-m.b,pxd=(W-m.l-m.r)/(n-1),bw=Math.max(.8,Math.min(14,pxd*.4));
+      for(let i=1;i<n;i++){
+        const X=x(i);
+        if(dp[i]>0){const h=zone*dp[i]/mx;br+=`<rect x="${(X-bw).toFixed(1)}" y="${(base-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--plan)" opacity=".45"/>`;}
+        if(da[i]>0){const h=zone*da[i]/mx;br+=`<rect x="${X.toFixed(1)}" y="${(base-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--real)" opacity=".7"/>`;}
+      }
+      br+=`<text x="${W-m.r}" y="${(base-zone-4).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--mute)">Barras: avanço diário, previsto e realizado · máx. ${nf(mx,2)}%/dia</text>`;
+    }
+  }
   const cx=C.cutIdx>=0?x(C.cutIdx):null;
-  return `<svg id="${id}" viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${g}${xt}
+  return `<svg id="${id}" viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${g}${xt}${br}
     ${cx!=null?`<line x1="${cx}" x2="${cx}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 4"/><text x="${cx+5}" y="${m.t+10}">corte ${fd(S.cutoff)}</text>`:''}
     ${line(C.plan,'--plan')}${line(C.fc,'--fc',1)}${line(C.act,'--real')}
     <line id="${id}-hov" x1="0" x2="0" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)" opacity="0"/></svg>`;
@@ -934,7 +959,7 @@ function chartSvg(C,id,W,H){
 function viewCurva(){
   const C=A.curve,K=A.sc;
   const sums=M.T.filter(t=>t.sum);
-  return viewCards()+`<h3>Curva S</h3><div class="tools"><label class="ctl">Estrutura da curva <select id="scopeSel" style="max-width:520px"><option value="">Projeto inteiro</option>${sums.filter(t=>t.lvl>0).map(t=>`<option value="${t.uid}" ${M.scope===t.uid?'selected':''}>${'\u00a0\u00a0'.repeat(Math.max(0,t.lvl-1))}${esc(t.wbs)} – ${esc(t.name)}</option>`).join('')}</select></label>
+  return viewCards()+`<h3>Curva S</h3><div class="tools"><label class="ctl"><input type="checkbox" id="barsT" ${S.bars?'checked':''}> Barras diárias</label><label class="ctl">Estrutura da curva <select id="scopeSel" style="max-width:520px"><option value="">Projeto inteiro</option>${sums.filter(t=>t.lvl>0).map(t=>`<option value="${t.uid}" ${M.scope===t.uid?'selected':''}>${'\u00a0\u00a0'.repeat(Math.max(0,t.lvl-1))}${esc(t.wbs)} – ${esc(t.name)}</option>`).join('')}</select></label>
     ${K.node?`<span class="mute">${K.fb?'sem trabalho/peso nessas tarefas — usando peso igual · ':''}${K.n} tarefa(s) em ${esc(K.node.wbs)} – ${esc(K.node.name)}</span>`:''}</div>
   <div class="note">Curva S ponderada por <b>${{dur:'duração',work:'trabalho',cost:'custo',eq:'igual'}[S.weight]}</b>. <b>Previsto</b> = ${baseLabel()}. <b>Realizado</b> ${S.real==='work'?'= trabalho real acumulado (campo Trabalho real). Quando o XML traz o trabalho real em fases de tempo, usa o histórico dia a dia; senão, distribui o trabalho real de cada tarefa entre o início real e o corte (aproximação linear)':'é reconstruído a partir do % concluído e das datas reais de cada tarefa (aproximação linear)'}.${A.src==='baseline'?' O previsto usa o trabalho da linha de base em fases de tempo, quando disponível.':''} A linha tracejada é a projeção: o restante de cada tarefa distribuído pelas datas atuais.</div>
   <div class="grid kpis" style="margin-bottom:12px">${kpi('Previsto no corte',nf(K.prev)+'%')}${kpi('Realizado',nf(K.real)+'%')}${kpi('Desvio',(K.real-K.prev>0?'+':'')+nf(K.real-K.prev)+' p.p.','',K.real-K.prev<-2?'bad':'ok')}${kpi('SPI',K.spi==null?'—':nf(K.spi,2))}</div>
@@ -1271,6 +1296,7 @@ document.addEventListener('change',e=>{
   else if(t.id==='opCurve'){CP().curve=t.value;saveOp();render();}
   else if(t.id==='pdisc'){const P=CP();P.disc=t.value;P.curve='disc:'+P.disc;P.auto=true;P.cards=null;saveOp();render();}
   else if(t.id==='ppPlan'){CP().ppt.planOn=t.checked;saveOp();render();}
+  else if(t.id==='barsT'){S.bars=t.checked;saveOp();render();}
   else if(t.id==='phFit'){S.photoFit=t.value;saveOp();render();}
   else if(t.id==='opFs'){S.op.fs=+t.value;saveOp();render();}
   else if(t.id==='fileCmp'&&t.files[0]){loadCmp(t.files[0]);t.value='';}
