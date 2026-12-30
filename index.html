@@ -222,7 +222,7 @@ function parseMSP(text){
       for(const r of sec.children){const o={};for(const c of r.children)if(!c.children.length)o[c.localName]=c.textContent;P.res[o.UID]=o.Name||'';}
     } else if(ln==='Assignments'){
       for(const a of sec.children){const o={},tp=[];for(const c of a.children){
-          if(c.localName==='TimephasedData'){const q={};for(const x of c.children)q[x.localName]=x.textContent;if(q.Type==='2'||q.Type==='4')tp.push({ty:+q.Type,s:pd(q.Start),f:pd(q.Finish),h:hrs(q.Value)});}
+          if(c.localName==='TimephasedData'){const q={};for(const x of c.children)q[x.localName]=x.textContent;if(q.Type==='1'||q.Type==='2'||q.Type==='4')tp.push({ty:+q.Type,s:pd(q.Start),f:pd(q.Finish),h:hrs(q.Value)});}
           else if(!c.children.length)o[c.localName]=c.textContent;}
         if(tp.length)(P.tp[o.TaskUID]=P.tp[o.TaskUID]||[]).push(...tp);
         if(+o.ResourceUID>0&&P.res[o.ResourceUID]!==undefined) (P.assign[o.TaskUID]=P.assign[o.TaskUID]||[]).push(P.res[o.ResourceUID]||('Recurso '+o.ResourceUID));}
@@ -258,7 +258,7 @@ function build(P){
       uid:+t.UID,id:+t.ID,name:(t.Name||'').trim(),wbs:t.WBS||'',lvl:+t.OutlineLevel||0,
       sum:t.Summary==='1',crit:t.Critical==='1',pct:+t.PercentComplete||0,
       start:pd(t.Start),finish:pd(t.Finish),as:pd(t.ActualStart),af:pd(t.ActualFinish),
-      dur:hrs(t.Duration)/mpd,work:hrs(t.Work),aw:hrs(t.ActualWork),bw:t.base?hrs(t.base.Work):0,tpA:(P.tp[t.UID]||[]).filter(x=>x.ty===2),tpB:(P.tp[t.UID]||[]).filter(x=>x.ty===4),cost:+t.Cost||0,
+      dur:hrs(t.Duration)/mpd,work:hrs(t.Work),aw:hrs(t.ActualWork),bw:t.base?hrs(t.base.Work):0,tpA:(P.tp[t.UID]||[]).filter(x=>x.ty===2),tpB:(P.tp[t.UID]||[]).filter(x=>x.ty===4),tpR:(P.tp[t.UID]||[]).filter(x=>x.ty===1),cost:+t.Cost||0,
       slack:(+t.TotalSlack||0)/10/60/mpd,constr:+t.ConstraintType||0,
       preds:t.preds,res:P.assign[t.UID]||[],ext:t.ext,
       bs:t.base?pd(t.base.Start):null,bf:t.base?pd(t.base.Finish):null,
@@ -347,8 +347,11 @@ function analyze(){
   if(wpBase&&!M.leaves.some(t=>t.wp>0)){wpBase=false;for(const t of M.leaves)t.wp=wf(t);}
   // horas (ou peso) previstos até a data d: em modo base-de-trabalho usa as horas da base em fases de tempo, como o Project
   const ph=(t,d,use,w)=>use?(t.hasTp?cumTP(t.tpB,d):(t.bs?t.bw*frac(t.ps,t.pf,d):0)):w*(t.useTpB?Math.min(1,cumTP(t.tpB,d)/t.bw):frac(t.ps,t.pf,d));
-  // períodos de até ~1 dia são "baldes diários" do Project: contam inteiros a partir do dia em que começam (igual à visão Uso da Tarefa); períodos longos são distribuídos linearmente
-  const cumTP=(l,d)=>{let v=0;for(const x of l)v+=x.h*((x.f-x.s)<=93600000?(x.s<=d?1:0):frac(x.s,x.f,d));return v;};
+  // fases de tempo do Project: ver abaixo como cada tipo de período é repartido entre os dias
+  const cumTP=(l,d)=>{let v=0;for(const x of l){const du=x.f-x.s;
+    // turno que atravessa a meia-noite (fatia de até 14 h, ex.: 21:00→02:00): o Project reparte as horas entre os dois dias, proporcional ao tempo; baldes diários inteiros contam no dia em que começam; períodos longos são lineares
+    if(du>0&&du<=50400000)v+=x.h*(d<=x.s?0:d>=x.f?1:(d-x.s)/du);
+    else v+=x.h*(du<=93600000?(x.s<=d?1:0):frac(x.s,x.f,d));}return v;};
   for(const t of M.leaves){
     let bs=t.start,bf=t.finish,has=false;
     if(src==='baseline'&&t.bs){bs=t.bs;bf=t.bf;has=true;}
@@ -410,8 +413,12 @@ function analyze(){
     }
     const rem=t.wtc*(1-t.rf);
     const f0=t.start>cut?t.start:cut,f1=t.finish>f0?t.finish:new Date(+f0+DAY);
+    // tendência: com trabalho em fases de tempo (restante + real), usa as horas dia a dia como o Project; senão distribui linearmente pelas datas atuais
+    const tpTot=t.tpR.length&&S.real==='work'?t.tpA.reduce((u,x)=>u+x.h,0)+t.tpR.reduce((u,x)=>u+x.h,0):0;
+    // tarefa sem avanço e com as mesmas datas da linha de base: a tendência segue o perfil de horas da própria linha de base
+    const bSum=t.tpB.reduce((u,x)=>u+x.h,0),same=S.real==='work'&&t.bs&&bSum>0&&!t.tpA.length&&t.aw<=0&&Math.abs(t.start-t.bs)<=DAY&&Math.abs(t.finish-t.bf)<=DAY;
     for(let i=Math.max(cutIdx,0);i<days.length;i++){
-      fc[i]=(fc[i]||0)+(t.wtc*t.rf)+(rem>0?rem*frac(f0,f1,ends[i]):0);
+      fc[i]=(fc[i]||0)+(same?t.wtc*Math.min(1,cumTP(t.tpB,ends[i])/bSum):tpTot>0?t.wtc*Math.min(1,(cumTP(t.tpA,ends[i])+cumTP(t.tpR,ends[i]))/tpTot):(t.wtc*t.rf)+(rem>0?rem*frac(f0,f1,ends[i]):0));
     }
   }
   A.curve={days,plan:plan.map(v=>v/Wp*100),act:act.map(v=>v==null?null:v/Wc*100),fc:fc.map(v=>v==null?null:v/Wc*100),cutIdx};
